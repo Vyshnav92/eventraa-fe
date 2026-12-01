@@ -22,33 +22,59 @@ float fbm(vec2 p){
   return v;
 }
 
+// dust motes: one random speck per grid cell, drifting and twinkling
+float motes(vec2 p, float t, float scale, float speed){
+  vec2 q = p*scale;
+  q.y += t*speed;
+  q.x += sin(q.y*0.6 + t*0.25)*0.35;
+  vec2 id = floor(q);
+  vec2 f = fract(q) - 0.5;
+  float h = hash(id);
+  vec2 off = vec2(hash(id + 3.1), hash(id + 7.7)) - 0.5;
+  float d = length(f - off*0.6);
+  float tw = 0.45 + 0.55*sin(t*(0.8 + 1.6*h) + h*40.0);
+  return smoothstep(0.05 + 0.06*h, 0.0, d) * step(0.68, h) * tw;
+}
+
 void main(){
   vec2 p = (gl_FragCoord.xy - 0.5*uRes) / uRes.y;   // centred, y up
   float t = uTime;
 
   // base: deep navy, slightly lighter at the top
-  vec3 col = mix(vec3(0.027,0.055,0.086), vec3(0.055,0.098,0.145), smoothstep(-0.6, 0.6, p.y));
+  vec3 col = mix(vec3(0.024,0.05,0.08), vec3(0.05,0.094,0.14), smoothstep(-0.6, 0.6, p.y));
 
-  vec2 src = vec2(uMouse.x*0.04, 0.36);
+  vec2 src = vec2(uMouse.x*0.04 + sin(t*0.13)*0.015, 0.36);
   vec2 d = p - src;
-  d.x += d.y * uMouse.x * 0.18;                       // cone leans toward the pointer
-  float depth = -d.y;                                 // distance below the lamp
+  float lean = uMouse.x*0.18 + sin(t*0.11)*0.05;      // lean toward pointer + slow sway
+  d.x += d.y * lean;
+  float depth = -d.y;
   float width = 0.06 + depth*0.62;
-  float cone = smoothstep(width, width*0.15, abs(d.x)) * smoothstep(0.0, 0.06, depth) * exp(-depth*1.15);
+  float inCone = smoothstep(width, width*0.15, abs(d.x)) * smoothstep(0.0, 0.06, depth);
+  float cone = inCone * exp(-depth*1.15);
 
   float h1 = fbm(p*2.2 + vec2(t*0.018, t*0.03));
   float h2 = fbm(p*4.8 - vec2(t*0.025, -t*0.012));
-  float beam = cone * (0.35 + 0.95*h1*h2*1.6);
+  // shafts: noise along the beam angle
+  float ang = d.x / (depth + 0.08);
+  float shafts = 0.55 + 0.9*noise(vec2(ang*7.0, t*0.08)) * noise(vec2(ang*3.0 + 5.0, t*0.05));
+  float beam = cone * (0.3 + 0.95*h1*h2*1.6) * shafts;
 
   float glow  = exp(-length(d*vec2(0.9, 3.2))*5.5);
   float core  = exp(-length(d*vec2(1.3, 5.0))*16.0);
   float flare = exp(-abs(d.y)*260.0) * exp(-abs(d.x)*2.6);
   float amb   = fbm(p*1.4 + vec2(t*0.008, 0.0)) * smoothstep(0.7, -0.5, p.y);
+  // pool of light where the beam meets the "stage"
+  vec2 pc = p - vec2(src.x + 0.36*lean, 0.0);         // where the beam axis crosses y = 0
+  float pool = exp(-length(pc*vec2(0.9, 7.0))*2.6) * (0.75 + 0.25*h1);
 
-  col += vec3(0.50,0.70,0.86) * beam * 0.55;
+  float m = motes(p, t, 16.0, 0.035) + 0.7*motes(p + 13.0, t, 28.0, 0.022) + 0.35*motes(p + 29.0, t*0.8, 11.0, 0.05);
+
+  col += vec3(0.50,0.70,0.86) * beam * 0.6;
   col += vec3(0.60,0.80,0.95) * glow * 0.35;
   col += vec3(0.90,0.97,1.00) * (core*0.9 + flare*0.55);
   col += vec3(0.12,0.20,0.30) * amb * 0.35;
+  col += vec3(0.45,0.66,0.82) * pool * 0.16;
+  col += vec3(0.85,0.95,1.00) * m * (inCone*exp(-depth*2.2)*2.2 + glow*0.5);  // only visible where the light is
 
   // vignette
   col *= 1.0 - 0.45*smoothstep(0.4, 1.3, length(p*vec2(0.8,1.0)));

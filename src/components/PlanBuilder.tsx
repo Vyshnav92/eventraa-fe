@@ -102,6 +102,7 @@ export default function PlanBuilder({ event }: { event: EventRec }) {
                     <div className="flex flex-wrap gap-1.5 md:justify-end">
                       <Badge tone={ITEM_STATUS[i.status].tone}>{ITEM_STATUS[i.status].label}</Badge>
                       {i.kind !== "placeholder" && <Badge tone={PAY_STATUS[i.payment].tone}>{PAY_STATUS[i.payment].label}</Badge>}
+                      {i.booking && <span className="w-full text-[11px] text-faint tnum md:text-right">{i.booking.ref}</span>}
                     </div>
                   </button>
 

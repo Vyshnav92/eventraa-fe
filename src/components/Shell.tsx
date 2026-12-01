@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { LayoutGrid, CalendarDays, Users, Search, ListChecks } from "lucide-react";
+import { LayoutGrid, CalendarDays, Users, Search, ListChecks, Plus } from "lucide-react";
 import { Suspense, useState, type ReactNode } from "react";
 import { useStore } from "@/lib/store";
 import { ORG } from "@/lib/seed";
@@ -22,15 +22,29 @@ export default function Shell({ children }: { children: ReactNode }) {
   const live = events.filter((e) => !["completed", "closed", "cancelled"].includes(e.status)).length;
 
   return (
-    <div className="min-h-dvh md:pl-[112px] pb-24 md:pb-6">
+    <div className="min-h-dvh md:pl-[108px] pb-24 md:pb-6" onPointerMove={(e) => {
+      // feeds the cursor spotlight on cards (.spot)
+      const el = (e.target as Element).closest<HTMLElement>(".spot");
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      el.style.setProperty("--mx", `${e.clientX - r.left}px`);
+      el.style.setProperty("--my", `${e.clientY - r.top}px`);
+    }}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 btn btn-primary z-50">Skip to content</a>
 
-      {/* desktop rail */}
-      <nav aria-label="Main" className="glass hidden md:flex fixed left-4 top-4 w-[80px] flex-col items-center gap-3 py-5 z-30">
-        <Link href="/" aria-label="Eventra home" className="mb-3 grid place-items-center size-11 rounded-2xl bg-ice shadow-[0_0_30px_-4px_rgba(165,225,251,.8)]">
-          <span className="text-[#062033] font-black text-lg">E</span>
+      {/* desktop rail: see-through, expands on hover/focus to show labels */}
+      <nav aria-label="Main" className="glass rail hidden md:flex fixed left-4 top-4 bottom-4 flex-col py-5 z-40">
+        <Link href="/" aria-label="Eventra home" className="mx-4 flex items-center gap-4">
+          <span className="logo-breathe grid place-items-center size-11 shrink-0 rounded-2xl bg-gradient-to-br from-[#d4f1ff] to-ice">
+            <span className="text-[#062033] font-black text-lg">E</span>
+          </span>
+          <span className="rail-label font-bold text-lg">Eventra</span>
         </Link>
         <Suspense><NavLinks variant="rail" /></Suspense>
+        <Link href="/events/new" className="group mt-auto mx-3 flex h-12 items-center gap-4 rounded-2xl border border-dashed border-ice/30 px-[14px] text-ice hover:bg-ice/10 hover:border-ice/60 transition-colors">
+          <Plus size={20} strokeWidth={1.75} aria-hidden className="shrink-0 transition-transform duration-300 group-hover:rotate-90" />
+          <span className="rail-label text-sm font-semibold">New event</span>
+        </Link>
       </nav>
 
       {/* mobile bottom bar */}
@@ -74,13 +88,22 @@ function NavLinks({ variant }: { variant: "rail" | "bar" }) {
       : href === "/" ? path === "/"
       : href === "/events" ? path.startsWith("/events") && !calendar
       : path.startsWith(href);
-  return NAV.map(({ href, label, icon: Icon }) => variant === "rail" ? (
-    <Link key={href} href={href} aria-label={label} aria-current={active(href) ? "page" : undefined}
-      className={`group relative grid place-items-center size-12 rounded-2xl transition-colors ${active(href) ? "bg-white/10 border border-line text-ice" : "text-muted hover:text-ink hover:bg-white/5"}`}>
-      <Icon size={20} strokeWidth={1.75} aria-hidden />
-      <span className="pointer-events-none absolute left-[60px] whitespace-nowrap rounded-lg glass glass-solid px-3 py-1.5 text-xs font-semibold opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">{label}</span>
-    </Link>
-  ) : (
+  if (variant === "rail") {
+    const idx = NAV.findIndex((n) => active(n.href));
+    return (
+      <div className="relative mt-8 flex flex-col gap-3 px-3">
+        {idx >= 0 && <span aria-hidden className="rail-pill" style={{ transform: `translateY(${idx * 60}px)` }} />}
+        {NAV.map(({ href, label, icon: Icon }) => (
+          <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
+            className={`relative flex h-12 items-center gap-4 rounded-2xl px-[14px] transition-colors ${active(href) ? "text-ice" : "text-muted hover:text-ink hover:bg-white/[.06]"}`}>
+            <Icon size={20} strokeWidth={1.75} aria-hidden className="shrink-0" />
+            <span className="rail-label text-sm font-semibold">{label}</span>
+          </Link>
+        ))}
+      </div>
+    );
+  }
+  return NAV.map(({ href, label, icon: Icon }) => (
     <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
       className={`flex flex-col items-center gap-0.5 min-w-16 py-1.5 rounded-xl text-[11px] font-semibold ${active(href) ? "text-ice" : "text-muted"}`}>
       <Icon size={20} strokeWidth={1.75} aria-hidden />{label}

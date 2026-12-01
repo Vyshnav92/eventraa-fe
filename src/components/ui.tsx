@@ -22,7 +22,7 @@ export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
 }
 
 export function Card({ children, className = "", i = 0 }: { children: ReactNode; className?: string; i?: number }) {
-  return <section className={`glass rise p-5 md:p-6 ${className}`} style={{ "--i": i } as React.CSSProperties}>{children}</section>;
+  return <section className={`glass spot rise p-5 md:p-6 ${className}`} style={{ "--i": i } as React.CSSProperties}>{children}</section>;
 }
 
 // Native <dialog> gives focus trapping and Esc-to-close for free.

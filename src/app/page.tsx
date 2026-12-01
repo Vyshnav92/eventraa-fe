@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CalendarDays, Plus } from "lucide-react";
 import { useStore, eventStart, planTotals } from "@/lib/store";
 import { ACTIVITY, ORG } from "@/lib/seed";
-import { ITEM_STATUS } from "@/lib/meta";
-import { fmtDate, inrShort, istDayKey, num } from "@/lib/format";
+import { EVENT_STATUS, ITEM_STATUS } from "@/lib/meta";
+import type { EventRec } from "@/lib/types";
+import { fmtDate, fmtDay, inrShort, istDayKey, num } from "@/lib/format";
 import { Card, useNow } from "@/components/ui";
 
 const ACTIVE = ["enquiry", "planning", "confirmed", "in_progress"];
@@ -48,25 +49,30 @@ export default function Overview() {
     <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
       {/* stage area: leave the light visible, float a few live facts in it */}
       <div className="flex flex-col gap-5 min-w-0">
-        <div className="relative min-h-[300px] md:min-h-[460px]">
+        <div className="relative flex flex-col justify-between gap-8 pt-28 md:pt-2 md:min-h-[470px]">
+          <div className="rise max-w-md">
+            <p className="eyebrow">{now ? fmtDate(new Date(now).toISOString()) : "\u00a0"}</p>
+            <h1 className="mt-1 text-3xl md:text-[2.6rem] md:leading-tight font-bold">{greeting},<br className="hidden md:block" /> {ORG.user.split(" ")[0]}</h1>
+            <p className="mt-2 text-muted">{active.length} events in motion for {clients.length} clients.</p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Link href="/events/new" className="btn btn-primary"><Plus size={16} aria-hidden />New event</Link>
+              <Link href="/events?view=calendar" className="btn btn-ghost !bg-white/[.04]"><CalendarDays size={16} aria-hidden />Calendar</Link>
+            </div>
+          </div>
+
           {next && (
-            <Link href={`/events/${next.id}`} className="chip bob absolute left-[4%] top-[18%] hover:border-ice/50" style={{ "--i": 0 } as React.CSSProperties}>
+            <Link href={`/events/${next.id}`} className="chip bob absolute right-[4%] top-[6%] hidden md:inline-flex hover:border-ice/50" style={{ "--i": 0 } as React.CSSProperties}>
+              <span className="relative flex size-2"><span className="pulse-ring absolute inset-0 rounded-full bg-ice" /><span className="relative size-2 rounded-full bg-ice" /></span>
               Next · <span className="text-ice">{next.name}</span>
             </Link>
           )}
           {focus && (
-            <Link href={`/events/${focus.id}?tab=plan`} className="chip bob absolute right-[3%] top-[44%] hidden sm:inline-flex hover:border-ice/50" style={{ "--i": 1 } as React.CSSProperties}>
-              {focus.name.split(" ")[0]} · <span className="text-ice">{ft.open} open line items</span>
+            <Link href={`/events/${focus.id}?tab=plan`} className="chip bob absolute right-[16%] top-[38%] hidden lg:inline-flex hover:border-ice/50" style={{ "--i": 1 } as React.CSSProperties}>
+              {focus.name.split(" ")[0]} · <span className="text-amber">{ft.open} open line items</span>
             </Link>
           )}
-          <span className="chip bob absolute left-[12%] bottom-[22%] hidden sm:inline-flex" style={{ "--i": 2 } as React.CSSProperties}>
-            Guests planned · <span className="tnum">{num(active.reduce((s, e) => s + e.guestCount, 0))}</span>
-          </span>
-          <div className="absolute bottom-0 left-0 rise">
-            <p className="eyebrow">{now ? fmtDate(new Date(now).toISOString()) : " "}</p>
-            <h1 className="mt-1 text-3xl md:text-4xl font-bold">{greeting}, {ORG.user.split(" ")[0]}</h1>
-            <p className="mt-1 text-muted">{active.length} events in motion for {clients.length} clients.</p>
-          </div>
+
+          <StageStrip events={events} now={now} />
         </div>
 
         <div className="grid gap-5 md:grid-cols-2">
@@ -165,5 +171,79 @@ export default function Overview() {
         </Card>
       </div>
     </div>
+  );
+}
+
+const DAYS = 30;
+const DOT = { ice: "bg-ice text-ice", amber: "bg-amber text-amber", mint: "bg-mint text-mint", slate: "bg-[#9db0c2] text-[#9db0c2]", coral: "bg-coral text-coral", violet: "bg-violet text-violet" } as const;
+
+// "Next 30 days" stage: the beam lands on this strip; each event glows at its date
+function StageStrip({ events, now }: { events: EventRec[]; now: number | null }) {
+  if (!now) return <div className="h-[168px]" />;
+  const start = new Date(`${istDayKey(new Date(now))}T00:00:00+05:30`).getTime();
+  const span = DAYS * 864e5;
+  const marks = events
+    .filter((e) => e.status !== "cancelled")
+    .map((e) => {
+      const s = e.subEvents.map((x) => new Date(x.startsAt).getTime()).filter((ms) => ms >= start && ms < start + span).sort()[0];
+      return s ? { e, ms: s, pct: ((s - start) / span) * 100 } : null;
+    })
+    .filter((m): m is NonNullable<typeof m> => !!m)
+    .sort((a, b) => a.ms - b.ms);
+  // two label rows; a label (~28% of the strip wide) goes in the first row where it doesn't overlap
+  const W = 28;
+  const rowEnd = [-100, -100];
+  const placed = marks.map((m) => {
+    const left = m.pct < 12 ? m.pct : m.pct > 84 ? m.pct - W : m.pct - W / 2;
+    const row = left > rowEnd[0] + 1 ? 0 : left > rowEnd[1] + 1 ? 1 : rowEnd[0] < rowEnd[1] ? 0 : 1;
+    rowEnd[row] = left + W;
+    return { ...m, row };
+  });
+  const guests = marks.reduce((s, m) => s + m.e.guestCount, 0);
+  const ticks = [0, 7, 14, 21, 28];
+
+  return (
+    <section aria-label="Next 30 days" className="glass sweep rise relative overflow-hidden px-5 pt-4 pb-3" style={{ "--i": 2 } as React.CSSProperties}>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="eyebrow">Next 30 days</p>
+        <p className="text-sm text-muted"><span className="text-ink font-semibold tnum">{marks.length}</span> events · <span className="text-ink font-semibold tnum">{num(guests)}</span> guests</p>
+      </div>
+      <div className="relative mt-2 h-[112px]">
+        {/* baseline with day ticks */}
+        <div aria-hidden className="absolute inset-x-0 bottom-6 h-px bg-gradient-to-r from-ice/60 via-ice/25 to-transparent" />
+        {Array.from({ length: DAYS + 1 }, (_, d) => (
+          <span key={d} aria-hidden className={`absolute bottom-6 w-px ${d % 7 === 0 ? "h-2.5 bg-ice/40" : "h-1.5 bg-white/15"}`} style={{ left: `${(d / DAYS) * 100}%` }} />
+        ))}
+        {ticks.map((d) => (
+          <span key={d} className="absolute bottom-0 text-[11px] text-faint tnum -translate-x-1/2 first:translate-x-0" style={{ left: `${(d / DAYS) * 100}%` }}>
+            {d === 0 ? "Today" : fmtDay(new Date(start + d * 864e5).toISOString())}
+          </span>
+        ))}
+        {/* now marker */}
+        <span aria-hidden className="absolute bottom-[21px] left-0 size-2.5 rounded-full bg-ice shadow-[0_0_14px_3px_rgba(165,225,251,.7)]" />
+
+        {placed.map(({ e, ms, pct, row }, k) => {
+          const tone = EVENT_STATUS[e.status].tone;
+          const align = pct < 12 ? "translate-x-0" : pct > 84 ? "-translate-x-full" : "-translate-x-1/2";
+          return (
+            <Link key={e.id} href={`/events/${e.id}`} className="group absolute bottom-6 rise" style={{ left: `${pct}%`, "--i": k + 3 } as React.CSSProperties}
+              aria-label={`${e.name}, ${fmtDay(new Date(ms).toISOString())}, ${EVENT_STATUS[e.status].label}`}>
+              <span aria-hidden className={`absolute bottom-0 left-0 w-px -translate-x-1/2 bg-gradient-to-t from-white/40 to-transparent ${row ? "h-[66px]" : "h-[30px]"}`} />
+              <span aria-hidden className="absolute bottom-0 left-0 -translate-x-1/2 translate-y-1/2">
+                <span className={`relative flex size-3 rounded-full ${DOT[tone]} shadow-[0_0_14px_2px_currentColor] ring-4 ring-[#0b1622]/70`}>
+                  {k === 0 && <span className={`pulse-ring absolute inset-0 rounded-full ${DOT[tone]}`} />}
+                </span>
+              </span>
+              <span className={`absolute left-0 ${align} ${row ? "bottom-[62px]" : "bottom-[26px]"} hidden sm:flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/10 bg-white/[.06] px-2.5 py-1 text-xs font-medium backdrop-blur-md transition-colors group-hover:border-ice/50 group-hover:bg-ice/10 group-focus-visible:border-ice/60`}>
+                <span className={`size-1.5 rounded-full ${DOT[tone]}`} aria-hidden />
+                <span className="max-w-[170px] truncate">{e.name}</span>
+                <span className="text-faint tnum">{fmtDay(new Date(ms).toISOString())}</span>
+              </span>
+            </Link>
+          );
+        })}
+        {placed.length === 0 && <p className="absolute inset-x-0 top-6 text-center text-sm text-muted">Nothing scheduled in the next 30 days.</p>}
+      </div>
+    </section>
   );
 }

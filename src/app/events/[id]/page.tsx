@@ -10,6 +10,11 @@ import { SECTIONS } from "@/lib/templates";
 import { fmtDate, fmtRange, fmtTime, inr, num } from "@/lib/format";
 import { Badge, Card, Empty } from "@/components/ui";
 import PlanBuilder from "@/components/PlanBuilder";
+import AvailabilityTab from "@/components/AvailabilityTab";
+import BookingsTab from "@/components/BookingsTab";
+import RunSheetTab from "@/components/RunSheetTab";
+
+const TABS = ["overview", "plan", "availability", "bookings", "runsheet"] as const;
 
 export default function EventPage() {
   return <Suspense><EventDetail /></Suspense>;
@@ -26,8 +31,11 @@ function EventDetail() {
   if (!ev) return <Card><Empty title="Event not found" body="This demo resets on reload, so events you created earlier are gone." action={<Link href="/events" className="btn btn-primary">Back to events</Link>} /></Card>;
 
   const client = clients.find((c) => c.id === ev.clientId);
-  const tab = params.get("tab") === "plan" ? "plan" : "overview";
-  const setTab = (t: string) => router.replace(`/events/${ev.id}${t === "plan" ? "?tab=plan" : ""}`, { scroll: false });
+  const tab = TABS.find((t) => t === params.get("tab")) ?? "overview";
+  const setTab = (t: string) => router.replace(`/events/${ev.id}${t === "overview" ? "" : `?tab=${t}`}`, { scroll: false });
+  const evItems = items.filter((i) => i.eventId === ev.id);
+  const nBooked = evItems.filter((i) => i.booking).length;
+  const nReady = evItems.filter((i) => i.kind === "booking" && i.vendorId && !i.booking && i.status !== "cancelled").length;
   const t = planTotals(items.filter((i) => i.eventId === ev.id));
   const stepIdx = STATUS_FLOW.indexOf(ev.status);
   const done = ev.tasks.filter((x) => x.done).length;
@@ -83,17 +91,20 @@ function EventDetail() {
         </div>
       </Card>
 
-      <div role="tablist" aria-label="Event sections" className="flex gap-1 border-b border-line rise" style={{ "--i": 2 } as React.CSSProperties}>
-        {[["overview", "Overview", null], ["plan", "Plan", t.total]].map(([k, label, n]) => (
+      <div role="tablist" aria-label="Event sections" className="flex gap-1 overflow-x-auto border-b border-line rise" style={{ "--i": 2 } as React.CSSProperties}>
+        {[["overview", "Overview", null], ["plan", "Plan", t.total], ["availability", "Availability", null], ["bookings", "Bookings", nReady ? `${nBooked} · ${nReady} to book` : nBooked], ["runsheet", "Run sheet", null]].map(([k, label, n]) => (
           <button key={k as string} role="tab" aria-selected={tab === k} onClick={() => setTab(k as string)}
-            className={`relative -mb-px cursor-pointer px-4 py-3 font-semibold transition-colors ${tab === k ? "text-ice" : "text-muted hover:text-ink"}`}>
-            {label as string}{n !== null && <span className="ml-2 rounded-full bg-white/10 px-2 py-0.5 text-xs tnum">{n as number}</span>}
+            className={`relative -mb-px shrink-0 cursor-pointer whitespace-nowrap px-4 py-3 font-semibold transition-colors ${tab === k ? "text-ice" : "text-muted hover:text-ink"}`}>
+            {label as string}{n !== null && <span className="ml-2 rounded-full bg-white/10 px-2 py-0.5 text-xs tnum">{n}</span>}
             {tab === k && <span aria-hidden className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-ice shadow-[0_0_12px_rgba(165,225,251,.8)]" />}
           </button>
         ))}
       </div>
 
-      {tab === "plan" ? <PlanBuilder event={ev} /> : (
+      {tab === "plan" ? <PlanBuilder event={ev} />
+        : tab === "availability" ? <AvailabilityTab event={ev} />
+        : tab === "bookings" ? <BookingsTab event={ev} />
+        : tab === "runsheet" ? <RunSheetTab event={ev} /> : (
         <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
           <div className="space-y-5">
             <Card i={3}>

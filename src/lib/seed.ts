@@ -1,4 +1,4 @@
-import type { Client, EventRec, PlanItem, PlanOption, SubEvent, Task, Vendor } from "./types";
+import type { Booking, Client, EventRec, Message, PlanItem, PlanOption, SubEvent, Task, Vendor } from "./types";
 import { TEMPLATES } from "./templates";
 import { istDayKey, uid } from "./format";
 
@@ -10,23 +10,38 @@ const at = (days: number, hm: string) => {
   return `${istDayKey(d)}T${hm}:00+05:30`;
 };
 
+type V = Omit<Vendor, "bookingMode" | "depositPct" | "holdHours" | "calendarAgeDays" | "responseMins" | "cancellation">;
+const v = (base: V, bookingMode: Vendor["bookingMode"], calendarAgeDays: number, responseMins: number, extra: Partial<Vendor> = {}): Vendor =>
+  ({ depositPct: 25, holdHours: 48, cancellation: "Moderate", ...base, bookingMode, calendarAgeDays, responseMins, ...extra });
+
+// calendarAgeDays > 14 means a stale calendar: shown as Unknown, never Available (AV-21)
 export const VENDORS: Vendor[] = [
-  { id: "v1", name: "Grand Kerala Convention Centre", category: "Venue", city: "Kochi", rating: 4.7, reviews: 212, startingPrice: 225000, priceUnit: "per slot" },
-  { id: "v2", name: "Lakeside Hall, Marine Drive", category: "Venue", city: "Kochi", rating: 4.5, reviews: 98, startingPrice: 90000, priceUnit: "per slot" },
-  { id: "v3", name: "Malabar Feast Caterers", category: "Catering", city: "Kochi", rating: 4.8, reviews: 341, startingPrice: 650, priceUnit: "per plate" },
-  { id: "v4", name: "Spice Route Catering", category: "Catering", city: "Kochi", rating: 4.6, reviews: 187, startingPrice: 580, priceUnit: "per plate" },
-  { id: "v5", name: "Thalassery Kitchen", category: "Catering", city: "Kozhikode", rating: 4.9, reviews: 126, startingPrice: 720, priceUnit: "per plate" },
-  { id: "v6", name: "Petal & Brass Decor", category: "Decoration", city: "Kochi", rating: 4.7, reviews: 154, startingPrice: 180000, priceUnit: "package" },
-  { id: "v7", name: "Kochi Lens Studio", category: "Photography & video", city: "Kochi", rating: 4.8, reviews: 276, startingPrice: 95000, priceUnit: "package" },
-  { id: "v8", name: "Glow by Reshma", category: "Make-up", city: "Kochi", rating: 4.9, reviews: 88, startingPrice: 35000, priceUnit: "bride" },
-  { id: "v9", name: "BassLine DJs", category: "DJ", city: "Kochi", rating: 4.6, reviews: 73, startingPrice: 40000, priceUnit: "night" },
-  { id: "v10", name: "Echo Sound & Light", category: "Sound & light", city: "Kochi", rating: 4.5, reviews: 119, startingPrice: 45000, priceUnit: "day" },
-  { id: "v11", name: "Royal Wheels Car Rental", category: "Car rental", city: "Kochi", rating: 4.4, reviews: 201, startingPrice: 3500, priceUnit: "car / day" },
-  { id: "v12", name: "Bloom Florists", category: "Florists", city: "Kochi", rating: 4.7, reviews: 64, startingPrice: 25000, priceUnit: "package" },
-  { id: "v13", name: "Canopy Stage & Tent", category: "Stage & tent", city: "Thrissur", rating: 4.5, reviews: 57, startingPrice: 120000, priceUnit: "package" },
-  { id: "v14", name: "Shield Event Security", category: "Event security", city: "Kochi", rating: 4.3, reviews: 41, startingPrice: 1800, priceUnit: "guard / shift" },
-  { id: "v15", name: "Sherwani House", category: "Suit & dress rental", city: "Kochi", rating: 4.6, reviews: 92, startingPrice: 4500, priceUnit: "outfit / day" },
-  { id: "v16", name: "Sruthi Live Band", category: "Band", city: "Kochi", rating: 4.8, reviews: 49, startingPrice: 85000, priceUnit: "show" },
+  v({ id: "v1", name: "Grand Kerala Convention Centre", category: "Venue", city: "Kochi", rating: 4.7, reviews: 212, startingPrice: 225000, priceUnit: "per slot" }, "instant", 2, 45,
+    { area: "Kaloor", halls: [{ id: "h1", name: "Grand Hall A", seated: 800, floating: 1200, pricePerSlot: 225000 }, { id: "h2", name: "Hall B", seated: 300, floating: 450, pricePerSlot: 90000 }, { id: "h3", name: "Garden Lawn", seated: 0, floating: 1500, pricePerSlot: 150000 }] }),
+  v({ id: "v2", name: "Lakeside Hall, Marine Drive", category: "Venue", city: "Kochi", rating: 4.5, reviews: 98, startingPrice: 90000, priceUnit: "per slot" }, "request", 5, 120,
+    { area: "Marine Drive", depositPct: 30, cancellation: "Flexible", halls: [{ id: "h1", name: "Lakeview Hall", seated: 350, floating: 500, pricePerSlot: 90000 }, { id: "h2", name: "Terrace", seated: 120, floating: 200, pricePerSlot: 45000 }] }),
+  v({ id: "v17", name: "Kayal Convention Centre", category: "Venue", city: "Kochi", rating: 4.4, reviews: 76, startingPrice: 160000, priceUnit: "per slot" }, "request", 21, 240,
+    { area: "Kakkanad", holdHours: 72, cancellation: "Strict", halls: [{ id: "h1", name: "Kayal Hall", seated: 600, floating: 900, pricePerSlot: 160000 }, { id: "h2", name: "Mini Hall", seated: 150, floating: 220, pricePerSlot: 50000 }] }),
+  v({ id: "v18", name: "Harbour Rooftop", category: "Venue", city: "Kochi", rating: 4.6, reviews: 133, startingPrice: 120000, priceUnit: "per slot" }, "instant", 1, 30,
+    { area: "Fort Kochi", depositPct: 50, holdHours: 24, cancellation: "Strict", halls: [{ id: "h1", name: "Rooftop deck", seated: 0, floating: 700, pricePerSlot: 120000 }] }),
+  v({ id: "v19", name: "Periyar Riverside Resort", category: "Venue", city: "Aluva", rating: 4.5, reviews: 88, startingPrice: 110000, priceUnit: "per slot" }, "request", 9, 180,
+    { area: "Aluva", depositPct: 30, halls: [{ id: "h1", name: "Riverside Lawn", seated: 0, floating: 1000, pricePerSlot: 140000 }, { id: "h2", name: "Banquet", seated: 450, floating: 600, pricePerSlot: 110000 }] }),
+  v({ id: "v3", name: "Malabar Feast Caterers", category: "Catering", city: "Kochi", rating: 4.8, reviews: 341, startingPrice: 650, priceUnit: "per plate" }, "request", 3, 60),
+  v({ id: "v4", name: "Spice Route Catering", category: "Catering", city: "Kochi", rating: 4.6, reviews: 187, startingPrice: 580, priceUnit: "per plate" }, "instant", 1, 20),
+  v({ id: "v5", name: "Thalassery Kitchen", category: "Catering", city: "Kozhikode", rating: 4.9, reviews: 126, startingPrice: 720, priceUnit: "per plate" }, "request", 18, 300),
+  v({ id: "v6", name: "Petal & Brass Decor", category: "Decoration", city: "Kochi", rating: 4.7, reviews: 154, startingPrice: 180000, priceUnit: "package" }, "request", 4, 90, { depositPct: 40 }),
+  v({ id: "v7", name: "Kochi Lens Studio", category: "Photography & video", city: "Kochi", rating: 4.8, reviews: 276, startingPrice: 95000, priceUnit: "package" }, "instant", 2, 30, { depositPct: 30 }),
+  v({ id: "v8", name: "Glow by Reshma", category: "Make-up", city: "Kochi", rating: 4.9, reviews: 88, startingPrice: 35000, priceUnit: "bride" }, "request", 25, 180, { cancellation: "Strict" }),
+  v({ id: "v9", name: "BassLine DJs", category: "DJ", city: "Kochi", rating: 4.6, reviews: 73, startingPrice: 40000, priceUnit: "night" }, "instant", 6, 40),
+  v({ id: "v20", name: "DJ Arjun Live", category: "DJ", city: "Kochi", rating: 4.7, reviews: 51, startingPrice: 35000, priceUnit: "night" }, "request", 19, 150),
+  v({ id: "v10", name: "Echo Sound & Light", category: "Sound & light", city: "Kochi", rating: 4.5, reviews: 119, startingPrice: 45000, priceUnit: "day" }, "request", 3, 75),
+  v({ id: "v11", name: "Royal Wheels Car Rental", category: "Car rental", city: "Kochi", rating: 4.4, reviews: 201, startingPrice: 3500, priceUnit: "car / day" }, "instant", 1, 15, { cancellation: "Flexible" }),
+  v({ id: "v21", name: "Kerala Cabs & Classics", category: "Car rental", city: "Kochi", rating: 4.6, reviews: 64, startingPrice: 4200, priceUnit: "car / day" }, "request", 16, 120),
+  v({ id: "v12", name: "Bloom Florists", category: "Florists", city: "Kochi", rating: 4.7, reviews: 64, startingPrice: 25000, priceUnit: "package" }, "request", 16, 200),
+  v({ id: "v13", name: "Canopy Stage & Tent", category: "Stage & tent", city: "Thrissur", rating: 4.5, reviews: 57, startingPrice: 120000, priceUnit: "package" }, "request", 8, 140),
+  v({ id: "v14", name: "Shield Event Security", category: "Event security", city: "Kochi", rating: 4.3, reviews: 41, startingPrice: 1800, priceUnit: "guard / shift" }, "request", 2, 60),
+  v({ id: "v15", name: "Sherwani House", category: "Suit & dress rental", city: "Kochi", rating: 4.6, reviews: 92, startingPrice: 4500, priceUnit: "outfit / day" }, "instant", 4, 35),
+  v({ id: "v16", name: "Sruthi Live Band", category: "Band", city: "Kochi", rating: 4.8, reviews: 49, startingPrice: 85000, priceUnit: "show" }, "request", 30, 240),
 ];
 const vname = (id: string) => VENDORS.find((v) => v.id === id)!.name;
 
@@ -138,7 +153,60 @@ export function seed() {
   add("e7", { category: "Venue", kind: "booking", title: "Seminar hall", vendorId: "v2", vendorCost: 60000, clientPrice: 72000, status: "confirmed", payment: "paid" });
   add("e7", { category: "Catering", kind: "booking", title: "Tea + lunch", vendorId: "v4", quantity: 150, unit: "guests", vendorCost: 66000, clientPrice: 84000, status: "confirmed", payment: "paid" });
 
-  return { clients, events, items };
+  // Turn committed line items into bookings (7.4). Labour is §8 and stays a plain line item.
+  const now = Date.now();
+  let refNo = 24117;
+  for (const i of items) {
+    if (i.kind === "placeholder" || i.kind === "labour" || !["requested", "on_hold", "confirmed"].includes(i.status)) continue;
+    const ev = events.find((e) => e.id === i.eventId)!;
+    const vendor = VENDORS.find((x) => x.id === i.vendorId);
+    const done = ev.status === "completed" || ev.status === "closed";
+    const service: Booking["service"] =
+      done ? "completed"
+      : i.status === "requested" ? "requested"
+      : i.status === "on_hold" ? "on_hold"
+      : i.payment !== "unpaid" ? (ev.id === "e2" ? "preparing" : "advance_paid")
+      : "confirmed";
+    i.booking = {
+      ref: `EVR-${refNo++}`, mode: i.kind !== "booking" ? "manual" : i.status === "on_hold" ? "hold" : vendor!.bookingMode,
+      service, depositPct: vendor?.depositPct ?? 0, createdAt: now - 6 * 864e5, messages: [], changes: [],
+      holdExpiresAt: i.status === "on_hold" ? now + 30 * 36e5 : undefined,
+    };
+  }
+  const byTitle = (title: string) => items.find((i) => i.title === title)!;
+  const msg = (from: Message["from"], text: string, hoursAgo: number): Message => ({ id: uid(), from, text, at: now - hoursAgo * 36e5 });
+
+  Object.assign(byTitle("Main hall, wedding + reception"), { hallId: "h1", arrival: "06:00", setup: "08:30", teardown: "23:30", contact: "Rajesh (GKCC ops) · +91 98470 22110" });
+  byTitle("Main hall, wedding + reception").booking!.messages = [
+    msg("vendor", "Hall A is blocked for both slots. Bridal room keys will be handed over at 7 AM.", 50),
+    msg("em", "Great. Can we get parking attendants from 9 AM?", 49),
+    msg("vendor", "Yes, 4 attendants from 9 AM. Added to the booking.", 47),
+  ];
+  Object.assign(byTitle("Sangeet hall"), { hallId: "h1", arrival: "16:30", setup: "18:00", teardown: "23:00", contact: "Front desk · +91 98950 11402" });
+  byTitle("Sangeet hall").booking!.messages = [msg("system", "Hold accepted by Lakeside Hall. Confirm and pay the advance before it expires.", 18)];
+  Object.assign(byTitle("Mandapam, stage and entrance"), { arrival: "05:00", setup: "08:00", teardown: "23:00", contact: "Shibu (decor lead) · +91 97440 55018" });
+  byTitle("Mandapam, stage and entrance").booking!.messages = [msg("system", "Request to book sent. Petal & Brass usually replies within 1.5 hours.", 1)];
+  Object.assign(byTitle("Photo + cinematic film, all 4 functions"), { arrival: "07:00", teardown: "22:45", contact: "Akhil · +91 90480 66213" });
+  byTitle("Photo + cinematic film, all 4 functions").booking!.changes = [{ id: uid(), summary: "Add drone coverage for the reception", priceDelta: 15000, status: "approved", at: now - 3 * 864e5 }];
+  Object.assign(byTitle("Bridal make-up (wedding + reception)"), { arrival: "06:30", setup: "09:00", contact: "Reshma · +91 95260 31177" });
+  Object.assign(byTitle("Garlands and jasmine"), { arrival: "07:30", setup: "08:30", contact: "Murugan · +91 94470 33110" });
+  Object.assign(byTitle("Haldi sound + fairy lights"), { arrival: "07:00", setup: "07:45", teardown: "11:30", contact: "Vinod (our team)" });
+  Object.assign(byTitle("Setup helpers, loaders, electrician"), {
+    roles: [{ role: "Helper", headcount: 8 }, { role: "Loader", headcount: 4 }, { role: "Electrician", headcount: 1 }],
+    arrival: "06:00", setup: "08:00", teardown: "23:30", contact: "Crew lead Biju · +91 98461 70045",
+  });
+  byTitle("Hall B + dinner lawn").hallId = "h2";
+  byTitle("Party hall (evening)").hallId = "h2";
+  byTitle("Seminar hall").hallId = "h1";
+
+  // EM-21 board rows: vendors and venue halls the EM is weighing up
+  const shortlists: Record<string, string[]> = {
+    e1: ["v1:h1", "v2:h1", "v17:h1", "v19:h2", "v3", "v4", "v5", "v6", "v7", "v8", "v11", "v21", "v9", "v20"],
+  };
+  for (const e of events) if (!shortlists[e.id])
+    shortlists[e.id] = [...new Set(items.filter((i) => i.eventId === e.id && i.vendorId).map((i) => (i.hallId ? `${i.vendorId}:${i.hallId}` : i.vendorId!)))];
+
+  return { clients, events, items, shortlists, vendors: VENDORS };
 }
 
 export const ACTIVITY = [

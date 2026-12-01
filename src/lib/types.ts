@@ -57,6 +57,35 @@ export interface PlanOption {
   note?: string;
 }
 
+export type Avail = "available" | "limited" | "on_hold" | "booked" | "unknown";
+export type Slot = "morning" | "evening" | "full_day";
+
+export interface Hall {
+  id: string;
+  name: string;
+  seated: number;   // 0 = standing/lawn only
+  floating: number;
+  pricePerSlot: number;
+}
+
+// EM-31
+export type ServiceStatus = "requested" | "on_hold" | "confirmed" | "advance_paid" | "preparing" | "on_site" | "delivered" | "completed";
+
+export interface Message { id: string; from: "em" | "vendor" | "system"; text: string; at: number }
+export interface ChangeReq { id: string; summary: string; priceDelta: number; status: "pending" | "approved" | "rejected"; at: number }
+
+export interface Booking {
+  ref: string;
+  mode: "hold" | "request" | "instant" | "manual"; // manual = off-platform / internal, EM updates status
+  service: ServiceStatus;
+  holdExpiresAt?: number;
+  holdExtended?: boolean;
+  depositPct: number;
+  createdAt: number;
+  messages: Message[];
+  changes: ChangeReq[];
+}
+
 export interface PlanItem {
   id: string;
   eventId: string;
@@ -78,6 +107,14 @@ export interface PlanItem {
   notes: string;
   attachments: string[];
   options: PlanOption[];
+  hallId?: string;
+  roles?: { role: string; headcount: number }[]; // labour items (EM-23)
+  booking?: Booking;
+  // run sheet (EM-32), "HH:mm" on the item's day
+  arrival?: string;
+  setup?: string;
+  teardown?: string;
+  contact?: string;
 }
 
 export interface Vendor {
@@ -89,4 +126,12 @@ export interface Vendor {
   reviews: number;
   startingPrice: number;
   priceUnit: string;
+  bookingMode: "instant" | "request";
+  depositPct: number;
+  holdHours: number;
+  calendarAgeDays: number; // days since the vendor last confirmed their calendar (AV-21)
+  responseMins: number;
+  cancellation: "Flexible" | "Moderate" | "Strict";
+  area?: string;
+  halls?: Hall[];
 }
